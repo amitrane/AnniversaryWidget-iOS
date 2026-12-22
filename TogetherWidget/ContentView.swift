@@ -1,7 +1,8 @@
 import SwiftUI
+import WidgetKit
 
 struct ContentView: View {
-    // Matches your AnniversaryWidget start date
+    // Matches AnniversaryWidget start date
     private let startDate: Date = {
         var components = DateComponents()
         components.year = 2022
@@ -37,7 +38,6 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            // Soft romantic gradient backdrop
             LinearGradient(
                 colors: [
                     Color(red: 0.98, green: 0.92, blue: 0.94),
@@ -49,7 +49,6 @@ struct ContentView: View {
             )
             .ignoresSafeArea()
 
-            // Live 1-second updating view
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let now = context.date
                 let breakdown = Calendar.current.dateComponents(
@@ -69,7 +68,6 @@ struct ContentView: View {
                                     .fill(valentineRed.opacity(0.18))
                                     .frame(width: 124, height: 124)
 
-                                // Shows couplePhoto if added to Assets, otherwise a glowing heart
                                 if UIImage(named: "couplePhoto") != nil {
                                     Image("couplePhoto")
                                         .resizable()
@@ -102,7 +100,7 @@ struct ContentView: View {
                         }
                         .padding(.top, 16)
 
-                        // MARK: Main Split Counter Card (matches your widget!)
+                        // MARK: Main Split Counter Card
                         VStack(spacing: 14) {
                             HStack(spacing: 12) {
                                 counterPill(value: breakdown.year ?? 0, label: "YEARS")
@@ -259,6 +257,9 @@ struct ContentView: View {
                     .padding(.horizontal, 20)
                 }
             }
+        }
+        .onAppear {
+            WidgetCenter.shared.reloadTimelines(ofKind: "AnniversaryWidget")
         }
     }
 

@@ -14,7 +14,7 @@ struct Provider: TimelineProvider {
         var components = DateComponents()
         components.year = 2022
         components.month = 5
-        components.day = 25
+        components.day = 24
         components.hour = 11
         components.minute = 35
         components.second = 0
@@ -30,13 +30,38 @@ struct Provider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<RelationshipEntry>) -> ()) {
+        let cal = Calendar.current
         let now = Date()
-        let entry = makeEntry(for: now)
 
-        let nextMidnight = Calendar.current.startOfDay(
-            for: Calendar.current.date(byAdding: .day, value: 1, to: now)!
-        )
-        let timeline = Timeline(entries: [entry], policy: .after(nextMidnight))
+        // 1. Entry for right now
+        var entries: [RelationshipEntry] = [makeEntry(for: now)]
+
+        // 2. Schedule an exact entry at the anniversary time-of-day (11:35 AM)
+        // so the day count increments in sync with ContentView.swift
+        let timeParts = cal.dateComponents([.hour, .minute, .second], from: startDate)
+        if let todayRollover = cal.date(
+            bySettingHour: timeParts.hour ?? 0,
+            minute: timeParts.minute ?? 0,
+            second: timeParts.second ?? 0,
+            of: now
+        ) {
+            let nextRollover = todayRollover > now
+                ? todayRollover
+                : (cal.date(byAdding: .day, value: 1, to: todayRollover) ?? todayRollover)
+            entries.append(makeEntry(for: nextRollover))
+        }
+
+        // 3. Also keep a midnight safety refresh
+        if let nextMidnight = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: now)) {
+            entries.append(makeEntry(for: nextMidnight))
+        }
+
+        entries.sort { $0.date < $1.date }
+        let nextRefresh = entries.count > 1
+            ? entries[1].date
+            : cal.startOfDay(for: cal.date(byAdding: .day, value: 1, to: now)!)
+
+        let timeline = Timeline(entries: entries, policy: .after(nextRefresh))
         completion(timeline)
     }
 
@@ -88,7 +113,6 @@ struct AnniversaryWidgetEntryView: View {
         switch family {
         case .accessoryRectangular:
             VStack(spacing: 4) {
-                // Top split: Names on left, live timer on right
                 HStack(alignment: .center, spacing: 6) {
                     HStack(spacing: 3) {
                         Text("Amit")
@@ -121,7 +145,6 @@ struct AnniversaryWidgetEntryView: View {
                     .frame(height: 1)
                     .widgetAccentable()
 
-                // Bottom split: Years/Months/Days on left, date on right
                 HStack(alignment: .center, spacing: 6) {
                     Text("\(entry.years)y \(entry.months)m \(entry.days)d")
                         .font(.system(size: 13, weight: .black, design: .rounded))
@@ -207,12 +230,26 @@ struct AnniversaryWidgetEntryView: View {
             }
             .padding(.horizontal, 4)
 
-
-
         default:
             Text("\(entry.years)y \(entry.months)m \(entry.days)d")
                 .fontWeight(.black)
         }
+    }
+}
+
+struct AnniversaryWidgetContainerView: View {
+    var entry: Provider.Entry
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+        AnniversaryWidgetEntryView(entry: entry)
+            .containerBackground(for: .widget) {
+                if family == .systemMedium {
+                    Color(.systemBackground).opacity(0.72)
+                } else {
+                    Color.clear
+                }
+            }
     }
 }
 
@@ -221,10 +258,7 @@ struct AnniversaryWidget: Widget {
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: Provider()) { entry in
-            AnniversaryWidgetEntryView(entry: entry)
-                .containerBackground(for: .widget) {
-                    Color.clear
-                }
+            AnniversaryWidgetContainerView(entry: entry)
         }
         .configurationDisplayName("Together Counter")
         .description("Bold transparent split view for Amit & Supriya with Valentine Red accents.")
